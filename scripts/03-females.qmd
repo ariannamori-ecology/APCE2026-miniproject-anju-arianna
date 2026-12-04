@@ -1,4 +1,5 @@
 # Filter the data for adult females only
+
 ```{r}
 f_personality <- personality |> 
   filter(sex==1)|>
@@ -31,9 +32,10 @@ females_new <- females |>
   
 ```
 
-# Analysis for clutch size 
+# Analysis for clutch size
 
 ## Model 1: random intercept for individual id
+
 ```{r}
 # model
 m1_clutchsize <- glmmTMB::glmmTMB(clutchsize ~ (1|individual_id), data = females_new)
@@ -59,6 +61,7 @@ R_m1_clutchsize
 ```
 
 ## Model 2: random intercept for individual id and year breeding
+
 ```{r}
 # model 
 m2_clutchsize <- glmmTMB::glmmTMB(clutchsize ~ (1|year_breeding) + (1|individual_id), data = females_new)
@@ -83,7 +86,7 @@ R_m2_clutchsize
 # REPEATABILITY 2= 0.68
 ```
 
-## Model 3: random intercept for individual id and year breeding and fixed effect for exploration 
+## Model 3: random intercept for individual id and year breeding and fixed effect for exploration
 
 ```{r}
 # model
@@ -112,6 +115,7 @@ R_m3_clutchsize
 ## Model 4: Separating between and within individual effects of exploration on clutch size
 
 ### Subject-mean centering
+
 ```{r}
 # subject-mean centering
 females_centered <- females_new |>
@@ -124,6 +128,7 @@ females_centered <- females_new |>
 ```
 
 ### Model 4: random intercept for individual id and year breeding and fixed effects for between and within individual effects of exploration
+
 ```{r}
 # model
 m4_clutchsize <- glmmTMB::glmmTMB(
@@ -153,9 +158,10 @@ R_m4_clutchsize
 # REPEATABILITY 4= 0.74
 ```
 
-
 # Analysis for recruitment
+
 ## Model 1: random intercept for individual id
+
 ```{r}
 # model
 m1_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|individual_id), family =poisson(), data = females_new)
@@ -181,6 +187,7 @@ R_m1_recruitment
 ```
 
 ## Model 2: random intercept for individual id and year breeding
+
 ```{r}
 # model
 m2_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|year_breeding) + (1|individual_id), family =poisson(), data = females_new)
@@ -208,7 +215,7 @@ R_m2_recruitment
 # REPEATABILITY 2= 0.46
 ```
 
-## Model 3: random intercept for individual id and year breeding and fixed effect for exploration 
+## Model 3: random intercept for individual id and year breeding and fixed effect for exploration
 
 ```{r}
 # model
@@ -239,11 +246,13 @@ R_m3_recruitment
 ## Model 4: Separating between and within individual effects of exploration on recruitment
 
 ### Subject-mean centering
+
 ```{r}
 # Done above
 ```
 
 ### Model 4: random intercept for individual id and year breeding and fixed effects for between and within individual effects of exploration
+
 ```{r}
 # model
 m4_recruitment <- glmmTMB::glmmTMB(
@@ -275,4 +284,43 @@ R_m4_recruitment <- var_individual / (var_individual + var_year + var_residual)
 R_m4_recruitment
 
 # REPEATABILITY 4= 0.78
+```
+
+# Tables for comparison
+
+## Repeatability
+
+```{r}
+repeatability_table <- data.frame(
+   trait = rep(c("clutch size", "recruitment"), each = 4),
+   model = rep(c("m1", "m2", "m3", "m4"), times = 2),
+   repeatability = c(R_m1_clutchsize, R_m2_clutchsize, R_m3_clutchsize, R_m4_clutchsize,
+         R_m1_recruitment, R_m2_recruitment, R_m3_recruitment, R_m4_recruitment)
+ )
+repeatability_table
+```
+
+## Fixed effects
+
+```{r}
+models <- list(
+  clutch_m1 = m1_clutchsize,  clutch_m2 = m2_clutchsize,
+  clutch_m3 = m3_clutchsize,  clutch_m4 = m4_clutchsize,
+  recruit_m1 = m1_recruitment, recruit_m2 = m2_recruitment,
+  recruit_m3 = m3_recruitment, recruit_m4 = m4_recruitment
+)
+
+get_ci <- function(mod, name) {
+  ci <- as.data.frame(confint(mod))
+  ci$term  <- rownames(ci)
+  ci$model <- name
+  ci
+}
+
+ci_table <- dplyr::bind_rows(Map(get_ci, models, names(models)))
+rownames(ci_table) <- NULL
+colnames(ci_table)[1:2] <- c("lower", "upper")
+ci_table <- ci_table[, c("model", "term", "Estimate", "lower", "upper")]
+
+ci_table
 ```
