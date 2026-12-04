@@ -1,0 +1,172 @@
+# Filtering data for males only
+```{r}
+data_M<- data$fact_biometry |>
+    dplyr::left_join(data$dim_individuals, by = "individual_id") |>
+    dplyr::filter(sex==2) |> # select only males
+    dplyr::left_join(data$dim_years, by = "year") |>
+    dplyr::select(-c(nestbox_id, layingdate, clutchsize,wing, tarsus, fledglingnumber)) 
+data_M
+
+str(data$fact_biometry)
+```
+
+# Male personality data
+```{r}
+personality_M <- data$fact_personality|>
+    dplyr::filter(sex ==2)|>
+    dplyr::select(-c(test_id, plot_id, sex, year, tarsus, wing, minage, maxage))
+personality_M
+
+#joining both the datasets
+data_males<- data_M|>
+    left_join(personality_M, by ="individual_id")|>
+    filter(!is.na(BSS) & !is.na(nloc))
+```
+
+# Mixed Models
+```{r}
+m0 <- lm(sqrt_nloc~1, data = data_males)
+summary(m0)
+
+##Model 1: With individual as a random effect
+m1 <- glmmTMB::glmmTMB(
+      sqrt_nloc ~ (1|individual_id), 
+      family = gaussian(link = "identity"),
+      data = data_males
+)
+
+summary(m1)
+confint(m1)
+
+# Extract Variance Components
+var_components <- as.data.frame(glmmTMB::VarCorr(m1)$cond)
+print(var_components)
+names(var_components)
+
+# Random Effect Variance
+var_individual<-as.numeric(glmmTMB::VarCorr(m1)$cond$individual_id[1,1])
+
+# Residual Variance
+var_residual <-sigma(m1)^2
+
+# Calculate repeatability
+R_m1<- var_individual / (var_individual +  var_residual)
+R_m1
+
+
+##Model 2: With year as a random effect
+m2 <- glmmTMB::glmmTMB(
+  sqrt_nloc ~ 1 + (1 | individual_id) + (1 | year),
+  family = gaussian (link = "identity"),
+  data =  data_males
+)
+m2
+summary(m2)
+confint(m2)
+#extract new variance components
+var_components2 <- as.data.frame(glmmTMB::VarCorr(m2)$cond)
+print(var_components2)
+names(var_components2)
+#new indidvidual variance
+var_individual2 <-as.numeric(glmmTMB::VarCorr(m2)$cond$individual_id[1,1])
+#year variance 
+var_year <- as.numeric(glmmTMB::VarCorr(m2)$cond$year[1,1])
+#new residual variance
+var_residual2 <- sigma(m2)^2
+# calculating adjusted repeatability
+RInd_m2 <- var_individual2 / (var_individual2 + var_year + var_residual2)
+RInd_m2
+
+RYear_m2 <- var_year / (var_individual2 + var_year + var_residual2)
+RYear_m2
+
+##Model 3: With Breast Stripe Size as a fixed effect
+m3 <- glmmTMB::glmmTMB(
+  sqrt_nloc ~ stzBSS + (1 | individual_id) + (1 | year),
+  family = gaussian (link = "identity"),
+  data =  data_males
+)
+m3
+summary(m3)
+confint(m3)
+#extract new variance components
+var_components3 <- as.data.frame(glmmTMB::VarCorr(m3)$cond)
+print(var_components3)
+names(var_components3)
+#extract individual variance
+var_individual3 <-as.numeric(glmmTMB::VarCorr(m3)$cond$individual_id[1,1])
+#new year variance 
+var_year3 <- as.numeric(glmmTMB::VarCorr(m3)$cond$year[1,1])
+#new residual variance
+var_residual3 <- sigma(m3)^2
+# calculating adjusted repeatability
+RInd_m3 <- var_individual3 / (var_individual3 + var_year3 + var_residual3)
+RInd_m3
+
+RYear_m3 <- var_year3 / (var_individual3 + var_year3 + var_residual3)
+RYear_m3
+
+```
+
+# Subject centering ~ERROR
+```{r}
+data_males<- data_males |>
+    dplyr::group_by(individual_id) |>
+    dplyr::mutate(
+        avg_BSS = mean(stzBSS, na.rm = TRUE),
+        BSS_cen = stzBSS - avg_BSS
+    ) |>
+    dplyr::ungroup()
+
+m4 <- glmmTMB::glmmTMB(
+    sqrt_nloc ~ BSS_cen + avg_BSS + (1 | individual_id),
+  family = gaussian (link = "identity"),
+  data =  data_males
+)
+
+summary(m4)
+confint(m4)
+
+
+library(data.table)
+library(ggeffects)
+library(ggsci)
+
+pred_between <- as.data.table(ggpredict(m4, terms = "sqrt"))
+setnames(pred_between, "x", "BSS_between")
+
+pred_within <- as.data.table(ggpredict(m4, terms = "avg_BSS"))
+setnames(pred_within, "x", "BSS_within")
+
+
+expl_midrange <- mean(c(min(data_I$avg_BSS), max(data_I$avg_BSS)))
+pred_within$BSS_within2 <- pred_within$BSS_within + BSS_midrange
+
+linewidth_between = 0.9
+linewidth_within = 1.4
+
+theme_mix<- theme( axis.line = element_line(colour = "black"),panel.grid.major = element_blank(),panel.grid.minor = element_blank(),
+                     panel.background = element_rect(colour="transparent",fill=NA), panel.border=element_rect(fill = NA, colour="black"),
+                     legend.key = element_rect(fill = NA, colour = NA, size = 0.15),axis.text=element_text(size=13),
+                     legend.title=element_text(size=20),legend.text=element_text(size=20),legend.justification=c(1,0), legend.position="none",axis.title=element_text(size=14),
+                     legend.background = element_rect(fill = "transparent"))
+
+FigureCentring <- ggplot()+
+    geom_point(data = data_males, aes(x = avg_BSS, y = sqrt_nloc), alpha = 0.5, colour="dodgerblue4", size=5) +
+### Prediction of between-individual effect
+  geom_ribbon(data = pred_between, aes(x = dens_between, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
+  geom_line(data = pred_between, aes(x = dens_between, y = predicted), lwd = linewidth_between, colour="dodgerblue4", linetype=5) +
+### Prediction of within-individual effect
+  geom_ribbon(data = pred_within, aes(x = dens_within2, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
+  geom_line(data = pred_within, aes(x = dens_within2, y = predicted), lwd = linewidth_within, colour="dodgerblue3") +
+  scale_x_continuous(limits=c(0,2.4))+ scale_y_continuous(limits=c(7,11))+
+
+    theme_mix+
+  ylab('Exploration')+
+  xlab('Breast Stripe Size')+
+  scale_linetype_manual(values = c(2, 1), guide = NULL)+
+  theme(legend.position="none")
+
+print(FigureCentring)
+                 
+```
