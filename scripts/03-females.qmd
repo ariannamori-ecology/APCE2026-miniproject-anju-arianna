@@ -32,6 +32,28 @@ females_new <- females |>
   
 ```
 
+# Repeatability analysis of exploraion
+```{r}
+# model
+m0_exploration <- glmmTMB::glmmTMB(sqrt_nloc ~ (1|individual_id), data = females_new)
+summary(m0_exploration)
+
+# repeatability
+var_components <- as.data.frame(glmmTMB::VarCorr(m0_exploration)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m0_exploration)$cond$individual_id[1, 1])
+
+var_residual <- sigma(m0_exploration)^2
+
+R_m0_exploration <- var_individual / (var_individual + var_residual)
+R_m0_exploration
+
+# REPEATABILITY 1= 0.42
+```
+
+
 # Analysis for clutch size
 
 ## Model 1: random intercept for individual id
@@ -292,11 +314,12 @@ R_m4_recruitment
 
 ```{r}
 repeatability_table <- data.frame(
-   trait = rep(c("clutch size", "recruitment"), each = 4),
-   model = rep(c("m1", "m2", "m3", "m4"), times = 2),
-   repeatability = c(R_m1_clutchsize, R_m2_clutchsize, R_m3_clutchsize, R_m4_clutchsize,
-         R_m1_recruitment, R_m2_recruitment, R_m3_recruitment, R_m4_recruitment)
- )
+  trait = c("exploration", rep("clutch size", 4), rep("recruitment", 4)),
+  model = c("m0", rep(c("m1", "m2", "m3", "m4"), times = 2)),
+  repeatability = c(R_m0_exploration,
+                    R_m1_clutchsize, R_m2_clutchsize, R_m3_clutchsize, R_m4_clutchsize,
+                    R_m1_recruitment, R_m2_recruitment, R_m3_recruitment, R_m4_recruitment)
+)
 repeatability_table
 ```
 
@@ -323,4 +346,213 @@ colnames(ci_table)[1:2] <- c("lower", "upper")
 ci_table <- ci_table[, c("model", "term", "Estimate", "lower", "upper")]
 
 ci_table
+```
+
+# Graphs
+
+## Clutch size vs exploration
+```{r}
+library(viridis)
+
+graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = clutchsize)) +
+  geom_line(
+    aes(group = individual_id, color = factor(individual_id)),
+    alpha = 0.7, linewidth = 0.8
+  ) +
+  geom_point(
+    aes(color = factor(individual_id)),
+    alpha = 0.8, size = 1
+  ) +
+  geom_smooth(
+    method = "lm", se = FALSE,
+    color = "black", linewidth = 0.7
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  theme_minimal() +
+  theme(legend.position = "none")+ 
+  xlab("Exploration") +
+  ylab("Clutch size")
+
+graph_m3
+```
+
+### Difference between within and between individual effects of exploration on clutch size
+```{r}
+library(data.table)
+library(ggeffects)
+library(ggsci)
+
+data_I <- females_centered |>
+  dplyr::group_by(individual_id) |>
+  dplyr::summarize(
+    avg_expl          = mean(sqrt_nloc, na.rm = TRUE),
+    avgclutchsize_ind = mean(clutchsize, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+pred_between <- as.data.table(ggpredict(m4_clutchsize, terms = "sqrt_nloc_between"))
+setnames(pred_between, "x", "expl_between")
+
+pred_within <- as.data.table(ggpredict(m4_clutchsize, terms = "sqrt_nloc_within"))
+setnames(pred_within, "x", "expl_within")
+
+expl_midrange <- mean(c(min(data_I$avg_expl), max(data_I$avg_expl)))
+pred_within$expl_within2 <- pred_within$expl_within + expl_midrange
+
+linewidth_between = 0.9
+linewidth_within = 1.4
+
+
+theme_mix <- theme(axis.line = element_line(colour = "black"),
+                   panel.grid.major = element_blank(),
+                   panel.grid.minor = element_blank(),
+                   panel.background = element_rect(colour = "transparent", fill = NA),
+                   panel.border = element_rect(fill = NA, colour = "black"),
+                   legend.key = element_rect(fill = NA, colour = NA),
+                   axis.text = element_text(size = 13),
+                   legend.title = element_text(size = 20),
+                   legend.text = element_text(size = 20),
+                   legend.justification = c(1, 0),
+                   legend.position = "none",
+                   axis.title = element_text(size = 14),
+                   legend.background = element_rect(fill = "transparent"))
+
+FigureCentring <- ggplot() +
+  geom_point(data = data_I, aes(x = avg_expl, y = avgclutchsize_ind),
+             alpha = 0.5, colour = "#142f3f", size = 3) +
+  geom_ribbon(data = pred_between,
+              aes(x = expl_between, ymin = conf.low, ymax = conf.high,
+                  fill = "Between individuals"), alpha = 0.2) +
+  geom_line(data = pred_between,
+            aes(x = expl_between, y = predicted,
+                colour = "Between individuals", linetype = "Between individuals"),
+            lwd = linewidth_between) +
+  geom_ribbon(data = pred_within,
+              aes(x = expl_within2, ymin = conf.low, ymax = conf.high,
+                  fill = "Within individuals"), alpha = 0.2) +
+  geom_line(data = pred_within,
+            aes(x = expl_within2, y = predicted,
+                colour = "Within individuals", linetype = "Within individuals"),
+            lwd = linewidth_within) +
+  scale_colour_manual(name = NULL,
+                      values = c("Between individuals" = "#649417",
+                                 "Within individuals"  = "#d8bf41")) +
+  scale_fill_manual(name = NULL,
+                    values = c("Between individuals" = "#649417",
+                               "Within individuals"  = "#d8bf41")) +
+  scale_linetype_manual(name = NULL,
+                        values = c("Between individuals" = 5,
+                                   "Within individuals"  = 1)) +
+  theme_mix +
+  ylab("Average clutch size") +
+  xlab("Exploration") +
+  theme(legend.position = "top", legend.text = element_text(size = 13))
+
+
+print(FigureCentring)
+
+```
+
+
+## Recruitment vs exploration
+```{r}
+library(viridis)
+
+graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = recruit)) +
+  geom_line(
+    aes(group = individual_id, color = factor(individual_id)),
+    alpha = 0.7, linewidth = 0.8
+  ) +
+  geom_point(
+    aes(color = factor(individual_id)),
+    alpha = 0.8, size = 1
+  ) +
+  geom_smooth(
+    method = "lm", se = FALSE,
+    color = "black", linewidth = 0.7
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  theme_minimal() +
+  theme(legend.position = "none")+
+  xlab("Exploration") +
+  ylab("Recruitment")
+
+graph_m3
+```
+
+### Difference between within and between individual effects of exploration on recruitment
+```{r}
+library(data.table)
+library(ggeffects)
+library(ggsci)
+
+data_I <- females_centered |>
+  dplyr::group_by(individual_id) |>
+  dplyr::summarize(
+    avg_expl          = mean(sqrt_nloc, na.rm = TRUE),
+    avgrecruit_ind = mean(recruit, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+pred_between <- as.data.table(ggpredict(m4_recruitment, terms = "sqrt_nloc_between"))
+setnames(pred_between, "x", "expl_between")
+
+pred_within <- as.data.table(ggpredict(m4_recruitment, terms = "sqrt_nloc_within"))
+setnames(pred_within, "x", "expl_within")
+
+expl_midrange <- mean(c(min(data_I$avg_expl), max(data_I$avg_expl)))
+pred_within$expl_within2 <- pred_within$expl_within + expl_midrange
+
+linewidth_between = 0.9
+linewidth_within = 1.4
+
+
+theme_mix <- theme(axis.line = element_line(colour = "black"),
+                   panel.grid.major = element_blank(),
+                   panel.grid.minor = element_blank(),
+                   panel.background = element_rect(colour = "transparent", fill = NA),
+                   panel.border = element_rect(fill = NA, colour = "black"),
+                   legend.key = element_rect(fill = NA, colour = NA),
+                   axis.text = element_text(size = 13),
+                   legend.title = element_text(size = 20),
+                   legend.text = element_text(size = 20),
+                   legend.justification = c(1, 0),
+                   legend.position = "none",
+                   axis.title = element_text(size = 14),
+                   legend.background = element_rect(fill = "transparent"))
+
+FigureCentring <- ggplot() +
+  geom_point(data = data_I, aes(x = avg_expl, y = avgrecruit_ind),
+             alpha = 0.5, colour = "#142f3f", size = 3) +
+  geom_ribbon(data = pred_between,
+              aes(x = expl_between, ymin = conf.low, ymax = conf.high,
+                  fill = "Between individuals"), alpha = 0.2) +
+  geom_line(data = pred_between,
+            aes(x = expl_between, y = predicted,
+                colour = "Between individuals", linetype = "Between individuals"),
+            lwd = linewidth_between) +
+  geom_ribbon(data = pred_within,
+              aes(x = expl_within2, ymin = conf.low, ymax = conf.high,
+                  fill = "Within individuals"), alpha = 0.2) +
+  geom_line(data = pred_within,
+            aes(x = expl_within2, y = predicted,
+                colour = "Within individuals", linetype = "Within individuals"),
+            lwd = linewidth_within) +
+  scale_colour_manual(name = NULL,
+                      values = c("Between individuals" = "#649417",
+                                 "Within individuals"  = "#d8bf41")) +
+  scale_fill_manual(name = NULL,
+                    values = c("Between individuals" = "#649417",
+                               "Within individuals"  = "#d8bf41")) +
+  scale_linetype_manual(name = NULL,
+                        values = c("Between individuals" = 5,
+                                   "Within individuals"  = 1)) +
+  theme_mix +
+  ylab("Average recruitment") +
+  xlab("Exploration") +
+  theme(legend.position = "top", legend.text = element_text(size = 13))
+
+
+print(FigureCentring)
+
 ```
