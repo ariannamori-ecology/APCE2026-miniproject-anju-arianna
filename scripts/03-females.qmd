@@ -1,0 +1,278 @@
+# Filter the data for adult females only
+```{r}
+f_personality <- personality |> 
+  filter(sex==1)|>
+  rename(year_test = year)|>
+  select(test_id, individual_id, plot_id, sqrt_nloc, Julydate, year_test)
+```
+
+# Join datasets
+
+```{r}
+# join
+females <- f_personality |>
+  left_join(biometry, join_by(individual_id==individual_id))|>
+  filter(!is.na(recruit) & !is.na(clutchsize))|>
+  rename(year_breeding = year)
+
+head(females)
+# each breeding record should be paired with the tests from the winter  before it
+# A test with Julydate <= 184 was in July–December (so it precedes breeding in the next calendar year -> year +1 ). Anything above was in January–June (same calendar year -> year).
+
+females_new <- females |>
+    mutate(
+    expected_breeding_year = if_else(
+      Julydate <= 184,
+      year_test + 1,
+      year_test
+    )
+  ) |>
+  filter(year_breeding == expected_breeding_year)
+  
+```
+
+# Analysis for clutch size 
+
+## Model 1: random intercept for individual id
+```{r}
+# model
+m1_clutchsize <- glmmTMB::glmmTMB(clutchsize ~ (1|individual_id), data = females_new)
+
+summary(m1_clutchsize)
+confint(m1_clutchsize)
+
+
+# repeatability 
+var_components <- as.data.frame(glmmTMB::VarCorr(m1_clutchsize)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m1_clutchsize)$cond$individual_id[1, 1])
+
+var_residual <- sigma(m1_clutchsize)^2
+
+R_m1_clutchsize <- var_individual / (var_individual + var_residual)
+R_m1_clutchsize
+
+# REPEATABILITY 1= 0.68
+
+```
+
+## Model 2: random intercept for individual id and year breeding
+```{r}
+# model 
+m2_clutchsize <- glmmTMB::glmmTMB(clutchsize ~ (1|year_breeding) + (1|individual_id), data = females_new)
+
+summary(m2_clutchsize)
+confint(m2_clutchsize)
+
+# repeatability 
+var_components <- as.data.frame(glmmTMB::VarCorr(m2_clutchsize)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m2_clutchsize)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m2_clutchsize)$cond$year_breeding[1, 1])
+
+var_residual <- sigma(m2_clutchsize)^2
+
+R_m2_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m2_clutchsize
+
+# REPEATABILITY 2= 0.68
+```
+
+## Model 3: random intercept for individual id and year breeding and fixed effect for exploration 
+
+```{r}
+# model
+m3_clutchsize <- glmmTMB::glmmTMB(clutchsize ~ sqrt_nloc + (1|year_breeding) + (1|individual_id), data = females_new)
+
+summary(m3_clutchsize)
+confint(m3_clutchsize)
+
+# repeatability
+var_components <- as.data.frame(glmmTMB::VarCorr(m3_clutchsize)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m3_clutchsize)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m3_clutchsize)$cond$year_breeding[1, 1])
+
+var_residual <- sigma(m3_clutchsize)^2
+
+R_m3_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m3_clutchsize
+
+# REPEATABILITY 3= 0.74
+```
+
+## Model 4: Separating between and within individual effects of exploration on clutch size
+
+### Subject-mean centering
+```{r}
+# subject-mean centering
+females_centered <- females_new |>
+  group_by(individual_id) |>
+  mutate(
+    sqrt_nloc_between = mean(sqrt_nloc, na.rm = TRUE),
+   sqrt_nloc_within = sqrt_nloc - mean(sqrt_nloc, na.rm = TRUE)
+  ) |>
+  ungroup()
+```
+
+### Model 4: random intercept for individual id and year breeding and fixed effects for between and within individual effects of exploration
+```{r}
+# model
+m4_clutchsize <- glmmTMB::glmmTMB(
+  clutchsize ~ sqrt_nloc_between + sqrt_nloc_within +
+    (1 | year_breeding) +
+    (1 | individual_id),
+  data = females_centered
+)
+
+summary(m4_clutchsize)
+confint(m4_clutchsize)
+
+# repeatability
+
+var_components <- as.data.frame(glmmTMB::VarCorr(m4_clutchsize)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$year_breeding[1, 1])
+var_residual <- sigma(m4_clutchsize)^2
+
+R_m4_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m4_clutchsize
+
+# REPEATABILITY 4= 0.74
+```
+
+
+# Analysis for recruitment
+## Model 1: random intercept for individual id
+```{r}
+# model
+m1_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|individual_id), family =poisson(), data = females_new)
+
+summary(m1_recruitment)
+confint(m1_recruitment)
+
+# repeatability
+var_components <- as.data.frame(glmmTMB::VarCorr(m1_recruitment)$cond)
+print(var_components) 
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m1_recruitment)$cond$individual_id[1, 1])
+
+lambda       <- exp(glmmTMB::fixef(m1_recruitment)$cond[1] + 0.5 * var_individual)
+var_residual <- log(1 + 1 / lambda)
+
+
+R_m1_recruitment <- var_individual / (var_individual + var_residual)
+R_m1_recruitment
+
+# REPEATABILITY = 0.46
+
+```
+
+## Model 2: random intercept for individual id and year breeding
+```{r}
+# model
+m2_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|year_breeding) + (1|individual_id), family =poisson(), data = females_new)
+
+summary(m2_recruitment)
+confint(m2_recruitment)
+
+# repeatability
+var_components <- as.data.frame(glmmTMB::VarCorr(m2_recruitment)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m2_recruitment)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m2_recruitment)$cond$year_breeding[1, 1])
+
+lambda <- exp(glmmTMB::fixef(m2_recruitment)$cond[1] + 0.5 * (var_individual + var_year)) 
+
+var_residual <- log(1 + 1 / lambda)
+
+R_m2_recruitment <- var_individual / (var_individual + var_year + var_residual)
+R_m2_recruitment
+
+
+# REPEATABILITY 2= 0.46
+```
+
+## Model 3: random intercept for individual id and year breeding and fixed effect for exploration 
+
+```{r}
+# model
+m3_recruitment <- glmmTMB::glmmTMB(recruit ~ sqrt_nloc + (1|year_breeding) + (1|individual_id), family =poisson(), data = females_new)
+
+summary(m3_recruitment)
+confint(m3_recruitment)
+
+# repeatability
+var_components <- as.data.frame(glmmTMB::VarCorr(m3_recruitment)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m3_recruitment)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m3_recruitment)$cond$year_breeding[1, 1])
+
+lambda <- exp(mean(predict(m3_recruitment, re.form = NA, type = "link")) + 0.5 * (var_individual + var_year))
+
+var_residual <- log(1 + 1 / lambda)
+
+R_m3_recruitment <- var_individual / (var_individual + var_year + var_residual)
+R_m3_recruitment
+
+# REPEATABILITY 3= 0.78
+```
+
+## Model 4: Separating between and within individual effects of exploration on recruitment
+
+### Subject-mean centering
+```{r}
+# Done above
+```
+
+### Model 4: random intercept for individual id and year breeding and fixed effects for between and within individual effects of exploration
+```{r}
+# model
+m4_recruitment <- glmmTMB::glmmTMB(
+  recruit ~ sqrt_nloc_between + sqrt_nloc_within +
+    (1 | year_breeding) +
+    (1 | individual_id), family =poisson(),
+  data = females_centered
+)
+
+summary(m4_recruitment)
+confint(m4_recruitment)
+
+# repeatability
+
+var_components <- as.data.frame(glmmTMB::VarCorr(m4_recruitment)$cond)
+print(var_components)
+names(var_components)
+
+var_individual <- as.numeric(glmmTMB::VarCorr(m4_recruitment)$cond$individual_id[1, 1])
+
+var_year       <- as.numeric(glmmTMB::VarCorr(m4_recruitment)$cond$year_breeding[1, 1])
+
+lambda <- exp(mean(predict(m4_recruitment, re.form = NA, type = "link")) + 0.5 * (var_individual + var_year))
+
+var_residual <- log(1 + 1 / lambda)
+
+R_m4_recruitment <- var_individual / (var_individual + var_year + var_residual)
+
+R_m4_recruitment
+
+# REPEATABILITY 4= 0.78
+```

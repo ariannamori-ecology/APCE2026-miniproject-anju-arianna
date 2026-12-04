@@ -1,0 +1,30 @@
+# Read the setup file 
+```{r}
+# include the setup file 
+source(here::here("scripts","01-setup.R"))
+```
+
+# Authenticate & read the Google sheets database
+```{r}
+gsheets_auth() 
+
+data<-read_gsdb("https://docs.google.com/spreadsheets/d/10ftwcnis0hG8lLTPbWfEgOxTiErLVfSSDrt0hTB8ywE/edit?gid=2141460669#gid=2141460669")
+
+# This is needed for comments
+
+str(data)
+str(data$fact_biometry)
+```
+
+# Select the data needed 
+```{r}
+# datasets
+personality <- as.data.frame(data$fact_personality)
+biometry <- as.data.frame(data$fact_biometry)
+```
+
+# Check for outliers
+```{r}
+hist(biometry$clutchsize)
+hist(biometry$recruit)
+```
