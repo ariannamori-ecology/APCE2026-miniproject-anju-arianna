@@ -13,7 +13,7 @@ f_personality <- personality |>
 # join
 females <- f_personality |>
   left_join(biometry, join_by(individual_id==individual_id))|>
-  filter(!is.na(recruit) & !is.na(clutchsize))|>
+  filter(!is.na(fledglingnumber) & !is.na(clutchsize))|>
   rename(year_breeding = year)
 
 head(females)
@@ -29,6 +29,14 @@ females_new <- females |>
     )
   ) |>
   filter(year_breeding == expected_breeding_year)
+
+# some females have 2 tests in the winter before breeding, so we will take the average 
+
+females_new <- females_new |>
+  group_by(individual_id, year_breeding) |>
+  mutate(sqrt_nloc = mean(sqrt_nloc, na.rm = TRUE), 
+        n_tests   = n()) |> 
+  ungroup()
   
 ```
 
@@ -180,31 +188,30 @@ R_m4_clutchsize
 # REPEATABILITY 4= 0.74
 ```
 
-# Analysis for recruitment
+# Analysis for fledgling number
 
 ## Model 1: random intercept for individual id
 
 ```{r}
 # model
-m1_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|individual_id), family =poisson(), data = females_new)
+m1_fledglingnumber <- glmmTMB::glmmTMB(fledglingnumber ~ (1|individual_id), data = females_new)
 
-summary(m1_recruitment)
-confint(m1_recruitment)
+summary(m1_fledglingnumber)
+confint(m1_fledglingnumber)
 
 # repeatability
-var_components <- as.data.frame(glmmTMB::VarCorr(m1_recruitment)$cond)
-print(var_components) 
+var_components <- as.data.frame(glmmTMB::VarCorr(m1_fledglingnumber)$cond)
+print(var_components)
+names(var_components)
 
-var_individual <- as.numeric(glmmTMB::VarCorr(m1_recruitment)$cond$individual_id[1, 1])
+var_individual <- as.numeric(glmmTMB::VarCorr(m1_fledglingnumber)$cond$individual_id[1, 1])
 
-lambda       <- exp(glmmTMB::fixef(m1_recruitment)$cond[1] + 0.5 * var_individual)
-var_residual <- log(1 + 1 / lambda)
+var_residual <- sigma(m1_fledglingnumber)^2
 
+R_m1_fledglingnumber <- var_individual / (var_individual + var_residual)
+R_m1_fledglingnumber
 
-R_m1_recruitment <- var_individual / (var_individual + var_residual)
-R_m1_recruitment
-
-# REPEATABILITY = 0.46
+# REPEATABILITY = 0.26
 
 ```
 
@@ -212,60 +219,56 @@ R_m1_recruitment
 
 ```{r}
 # model
-m2_recruitment <- glmmTMB::glmmTMB(recruit ~ (1|year_breeding) + (1|individual_id), family =poisson(), data = females_new)
+m2_fledglingnumber <- glmmTMB::glmmTMB(fledglingnumber ~ (1|year_breeding) + (1|individual_id), data = females_new)
 
-summary(m2_recruitment)
-confint(m2_recruitment)
+summary(m2_fledglingnumber)
+confint(m2_fledglingnumber)
 
 # repeatability
-var_components <- as.data.frame(glmmTMB::VarCorr(m2_recruitment)$cond)
+var_components <- as.data.frame(glmmTMB::VarCorr(m2_fledglingnumber)$cond)
 print(var_components)
 names(var_components)
 
-var_individual <- as.numeric(glmmTMB::VarCorr(m2_recruitment)$cond$individual_id[1, 1])
+var_individual <- as.numeric(glmmTMB::VarCorr(m2_fledglingnumber)$cond$individual_id[1, 1])
 
-var_year       <- as.numeric(glmmTMB::VarCorr(m2_recruitment)$cond$year_breeding[1, 1])
+var_year       <- as.numeric(glmmTMB::VarCorr(m2_fledglingnumber)$cond$year_breeding[1, 1])
 
-lambda <- exp(glmmTMB::fixef(m2_recruitment)$cond[1] + 0.5 * (var_individual + var_year)) 
+var_residual <- sigma(m2_fledglingnumber)^2
 
-var_residual <- log(1 + 1 / lambda)
-
-R_m2_recruitment <- var_individual / (var_individual + var_year + var_residual)
-R_m2_recruitment
+R_m2_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
+R_m2_fledglingnumber
 
 
-# REPEATABILITY 2= 0.46
+# REPEATABILITY 2= 0.28
 ```
 
 ## Model 3: random intercept for individual id and year breeding and fixed effect for exploration
 
 ```{r}
 # model
-m3_recruitment <- glmmTMB::glmmTMB(recruit ~ sqrt_nloc + (1|year_breeding) + (1|individual_id), family =poisson(), data = females_new)
+m3_fledglingnumber <- glmmTMB::glmmTMB(fledglingnumber ~ sqrt_nloc + (1|year_breeding) + (1|individual_id), data = females_new)
 
-summary(m3_recruitment)
-confint(m3_recruitment)
+summary(m3_fledglingnumber)
+confint(m3_fledglingnumber)
 
 # repeatability
-var_components <- as.data.frame(glmmTMB::VarCorr(m3_recruitment)$cond)
+var_components <- as.data.frame(glmmTMB::VarCorr(m3_fledglingnumber)$cond)
 print(var_components)
 names(var_components)
 
-var_individual <- as.numeric(glmmTMB::VarCorr(m3_recruitment)$cond$individual_id[1, 1])
+var_individual <- as.numeric(glmmTMB::VarCorr(m3_fledglingnumber)$cond$individual_id[1, 1])
 
-var_year       <- as.numeric(glmmTMB::VarCorr(m3_recruitment)$cond$year_breeding[1, 1])
+var_year       <- as.numeric(glmmTMB::VarCorr(m3_fledglingnumber)$cond$year_breeding[1, 1])
 
-lambda <- exp(mean(predict(m3_recruitment, re.form = NA, type = "link")) + 0.5 * (var_individual + var_year))
+var_residual <- sigma(m3_fledglingnumber)^2
 
-var_residual <- log(1 + 1 / lambda)
+R_m3_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
+R_m3_fledglingnumber
 
-R_m3_recruitment <- var_individual / (var_individual + var_year + var_residual)
-R_m3_recruitment
-
-# REPEATABILITY 3= 0.78
+# REPEATABILITY 3= 0.31
 ```
 
-## Model 4: Separating between and within individual effects of exploration on recruitment
+## Model 4: Separating between and within individual effects of exploration on fledgling number
 
 ### Subject-mean centering
 
@@ -277,35 +280,33 @@ R_m3_recruitment
 
 ```{r}
 # model
-m4_recruitment <- glmmTMB::glmmTMB(
-  recruit ~ sqrt_nloc_between + sqrt_nloc_within +
+m4_fledglingnumber <- glmmTMB::glmmTMB(
+  fledglingnumber ~ sqrt_nloc_between + sqrt_nloc_within +
     (1 | year_breeding) +
-    (1 | individual_id), family =poisson(),
+    (1 | individual_id),
   data = females_centered
 )
 
-summary(m4_recruitment)
-confint(m4_recruitment)
+
+summary(m4_fledglingnumber)
+confint(m4_fledglingnumber)
 
 # repeatability
 
-var_components <- as.data.frame(glmmTMB::VarCorr(m4_recruitment)$cond)
+var_components <- as.data.frame(glmmTMB::VarCorr(m4_fledglingnumber)$cond)
 print(var_components)
 names(var_components)
 
-var_individual <- as.numeric(glmmTMB::VarCorr(m4_recruitment)$cond$individual_id[1, 1])
+var_individual <- as.numeric(glmmTMB::VarCorr(m4_fledglingnumber)$cond$individual_id[1, 1])
 
-var_year       <- as.numeric(glmmTMB::VarCorr(m4_recruitment)$cond$year_breeding[1, 1])
+var_year       <- as.numeric(glmmTMB::VarCorr(m4_fledglingnumber)$cond$year_breeding[1, 1])
 
-lambda <- exp(mean(predict(m4_recruitment, re.form = NA, type = "link")) + 0.5 * (var_individual + var_year))
+var_residual <- sigma(m4_fledglingnumber)^2
 
-var_residual <- log(1 + 1 / lambda)
+R_m4_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
+R_m4_fledglingnumber
 
-R_m4_recruitment <- var_individual / (var_individual + var_year + var_residual)
-
-R_m4_recruitment
-
-# REPEATABILITY 4= 0.78
+# REPEATABILITY 4= 0.40
 ```
 
 # Tables for comparison
@@ -314,11 +315,11 @@ R_m4_recruitment
 
 ```{r}
 repeatability_table <- data.frame(
-  trait = c("exploration", rep("clutch size", 4), rep("recruitment", 4)),
+  trait = c("exploration", rep("clutch size", 4), rep("fledgling number", 4)),
   model = c("m0", rep(c("m1", "m2", "m3", "m4"), times = 2)),
   repeatability = c(R_m0_exploration,
                     R_m1_clutchsize, R_m2_clutchsize, R_m3_clutchsize, R_m4_clutchsize,
-                    R_m1_recruitment, R_m2_recruitment, R_m3_recruitment, R_m4_recruitment)
+                    R_m1_fledglingnumber, R_m2_fledglingnumber, R_m3_fledglingnumber, R_m4_fledglingnumber)
 )
 repeatability_table
 ```
@@ -329,8 +330,8 @@ repeatability_table
 models <- list(
   clutch_m1 = m1_clutchsize,  clutch_m2 = m2_clutchsize,
   clutch_m3 = m3_clutchsize,  clutch_m4 = m4_clutchsize,
-  recruit_m1 = m1_recruitment, recruit_m2 = m2_recruitment,
-  recruit_m3 = m3_recruitment, recruit_m4 = m4_recruitment
+  fledgling_m1 = m1_fledglingnumber, fledgling_m2 = m2_fledglingnumber,
+  fledgling_m3 = m3_fledglingnumber, fledgling_m4 = m4_fledglingnumber
 )
 
 get_ci <- function(mod, name) {
@@ -454,11 +455,12 @@ print(FigureCentring)
 ```
 
 
-## Recruitment vs exploration
+
+## Fledgling number vs exploration
 ```{r}
 library(viridis)
 
-graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = recruit)) +
+graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = fledglingnumber)) +
   geom_line(
     aes(group = individual_id, color = factor(individual_id)),
     alpha = 0.7, linewidth = 0.8
@@ -475,12 +477,12 @@ graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = recruit)) +
   theme_minimal() +
   theme(legend.position = "none")+
   xlab("Exploration") +
-  ylab("Recruitment")
+  ylab("Fledgling number")
 
 graph_m3
 ```
 
-### Difference between within and between individual effects of exploration on recruitment
+### Difference between within and between individual effects of exploration on fledgling number
 ```{r}
 library(data.table)
 library(ggeffects)
@@ -490,14 +492,14 @@ data_I <- females_centered |>
   dplyr::group_by(individual_id) |>
   dplyr::summarize(
     avg_expl          = mean(sqrt_nloc, na.rm = TRUE),
-    avgrecruit_ind = mean(recruit, na.rm = TRUE),
+    avg_fledglingnumber_ind = mean(fledglingnumber, na.rm = TRUE),
     .groups = "drop"
   )
 
-pred_between <- as.data.table(ggpredict(m4_recruitment, terms = "sqrt_nloc_between"))
+pred_between <- as.data.table(ggpredict(m4_fledglingnumber, terms = "sqrt_nloc_between"))
 setnames(pred_between, "x", "expl_between")
 
-pred_within <- as.data.table(ggpredict(m4_recruitment, terms = "sqrt_nloc_within"))
+pred_within <- as.data.table(ggpredict(m4_fledglingnumber, terms = "sqrt_nloc_within"))
 setnames(pred_within, "x", "expl_within")
 
 expl_midrange <- mean(c(min(data_I$avg_expl), max(data_I$avg_expl)))
@@ -522,7 +524,7 @@ theme_mix <- theme(axis.line = element_line(colour = "black"),
                    legend.background = element_rect(fill = "transparent"))
 
 FigureCentring <- ggplot() +
-  geom_point(data = data_I, aes(x = avg_expl, y = avgrecruit_ind),
+  geom_point(data = data_I, aes(x = avg_expl, y = avg_fledglingnumber_ind),
              alpha = 0.5, colour = "#142f3f", size = 3) +
   geom_ribbon(data = pred_between,
               aes(x = expl_between, ymin = conf.low, ymax = conf.high,
@@ -548,7 +550,7 @@ FigureCentring <- ggplot() +
                         values = c("Between individuals" = 5,
                                    "Within individuals"  = 1)) +
   theme_mix +
-  ylab("Average recruitment") +
+  ylab("Average fledgling number") +
   xlab("Exploration") +
   theme(legend.position = "top", legend.text = element_text(size = 13))
 
