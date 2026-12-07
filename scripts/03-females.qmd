@@ -36,7 +36,8 @@ females_new <- females_new |>
   group_by(individual_id, year_breeding) |>
   mutate(sqrt_nloc = mean(sqrt_nloc, na.rm = TRUE), 
         n_tests   = n()) |> 
-  ungroup()
+  ungroup()|>
+  distinct(biometry_id, .keep_all = TRUE) 
   
 ```
 
@@ -58,7 +59,7 @@ var_residual <- sigma(m0_exploration)^2
 R_m0_exploration <- var_individual / (var_individual + var_residual)
 R_m0_exploration
 
-# REPEATABILITY 1= 0.42
+# REPEATABILITY 1= 0.61
 ```
 
 
