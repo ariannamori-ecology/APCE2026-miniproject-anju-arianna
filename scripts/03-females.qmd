@@ -554,8 +554,16 @@ m6 <- glmmTMB::glmmTMB(fledglingnumber ~  clutchsize_c * (sqrt_nloc_between + sq
 summary(m6)
 confint(m6)
 
-anova(m5, m6)
+m7 <- glmmTMB::glmmTMB(fledglingnumber ~  clutchsize*  sqrt_nloc_within +
+    (1 | year_breeding) +
+    (1 | individual_id),
+  data = females_centered
+)
+ 
+summary(m7)
+confint(m7)
 
+anova(m5, m6)
 # seems like between females, larger clutch size and larger exploration are associated with more fledglings 
 # within females the CI is very large and no association is detectable
 ```
