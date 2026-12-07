@@ -85,9 +85,6 @@ var_residual <- sigma(m1_clutchsize)^2
 
 R_m1_clutchsize <- var_individual / (var_individual + var_residual)
 R_m1_clutchsize
-
-# REPEATABILITY 1= 0.68
-
 ```
 
 ## Model 2: random intercept for individual id and year breeding
@@ -110,10 +107,11 @@ var_year       <- as.numeric(glmmTMB::VarCorr(m2_clutchsize)$cond$year_breeding[
 
 var_residual <- sigma(m2_clutchsize)^2
 
-R_m2_clutchsize <- var_individual / (var_individual + var_year + var_residual)
-R_m2_clutchsize
+R_m2_ind_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m2_ind_clutchsize
 
-# REPEATABILITY 2= 0.68
+R_m2_y_clutchsize <- var_year / (var_individual + var_year + var_residual)
+R_m2_y_clutchsize
 ```
 
 ## Model 3: random intercept for individual id and year breeding and fixed effect for exploration
@@ -132,14 +130,15 @@ names(var_components)
 
 var_individual <- as.numeric(glmmTMB::VarCorr(m3_clutchsize)$cond$individual_id[1, 1])
 
-var_year       <- as.numeric(glmmTMB::VarCorr(m3_clutchsize)$cond$year_breeding[1, 1])
+var_year <- as.numeric(glmmTMB::VarCorr(m3_clutchsize)$cond$year_breeding[1, 1])
 
 var_residual <- sigma(m3_clutchsize)^2
 
-R_m3_clutchsize <- var_individual / (var_individual + var_year + var_residual)
-R_m3_clutchsize
+R_m3_ind_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m3_ind_clutchsize
 
-# REPEATABILITY 3= 0.74
+R_m3_y_clutchsize <- var_year / (var_individual + var_year + var_residual)
+R_m3_y_clutchsize
 ```
 
 ## Model 4: Separating between and within individual effects of exploration on clutch size
@@ -182,10 +181,11 @@ var_individual <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$individual_id[
 var_year       <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$year_breeding[1, 1])
 var_residual <- sigma(m4_clutchsize)^2
 
-R_m4_clutchsize <- var_individual / (var_individual + var_year + var_residual)
-R_m4_clutchsize
+R_m4_ind_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m4_ind_clutchsize
 
-# REPEATABILITY 4= 0.74
+R_m4_y_clutchsize <- var_year / (var_individual + var_year + var_residual)
+R_m4_y_clutchsize
 ```
 
 # Analysis for fledgling number
@@ -208,11 +208,8 @@ var_individual <- as.numeric(glmmTMB::VarCorr(m1_fledglingnumber)$cond$individua
 
 var_residual <- sigma(m1_fledglingnumber)^2
 
-R_m1_fledglingnumber <- var_individual / (var_individual + var_residual)
-R_m1_fledglingnumber
-
-# REPEATABILITY = 0.26
-
+R_m1_ind_fledglingnumber <- var_individual / (var_individual + var_residual)
+R_m1_ind_fledglingnumber
 ```
 
 ## Model 2: random intercept for individual id and year breeding
@@ -235,11 +232,11 @@ var_year       <- as.numeric(glmmTMB::VarCorr(m2_fledglingnumber)$cond$year_bree
 
 var_residual <- sigma(m2_fledglingnumber)^2
 
-R_m2_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
-R_m2_fledglingnumber
+R_m2_ind_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
+R_m2_ind_fledglingnumber
 
-
-# REPEATABILITY 2= 0.28
+R_m2_y_fledglingnumber <- var_year / (var_individual + var_year + var_residual)
+R_m2_y_fledglingnumber
 ```
 
 ## Model 3: random intercept for individual id and year breeding and fixed effect for exploration
@@ -265,7 +262,9 @@ var_residual <- sigma(m3_fledglingnumber)^2
 R_m3_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
 R_m3_fledglingnumber
 
-# REPEATABILITY 3= 0.31
+R_m3_y_fledglingnumber <- var_year / (var_individual + var_year + var_residual)
+R_m3_y_fledglingnumber
+
 ```
 
 ## Model 4: Separating between and within individual effects of exploration on fledgling number
@@ -306,48 +305,10 @@ var_residual <- sigma(m4_fledglingnumber)^2
 R_m4_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
 R_m4_fledglingnumber
 
-# REPEATABILITY 4= 0.40
+R_m4_y_fledglingnumber <- var_year / (var_individual + var_year + var_residual)
+R_m4_y_fledglingnumber
 ```
 
-# Tables for comparison
-
-## Repeatability
-
-```{r}
-repeatability_table <- data.frame(
-  trait = c("exploration", rep("clutch size", 4), rep("fledgling number", 4)),
-  model = c("m0", rep(c("m1", "m2", "m3", "m4"), times = 2)),
-  repeatability = c(R_m0_exploration,
-                    R_m1_clutchsize, R_m2_clutchsize, R_m3_clutchsize, R_m4_clutchsize,
-                    R_m1_fledglingnumber, R_m2_fledglingnumber, R_m3_fledglingnumber, R_m4_fledglingnumber)
-)
-repeatability_table
-```
-
-## Fixed effects
-
-```{r}
-models <- list(
-  clutch_m1 = m1_clutchsize,  clutch_m2 = m2_clutchsize,
-  clutch_m3 = m3_clutchsize,  clutch_m4 = m4_clutchsize,
-  fledgling_m1 = m1_fledglingnumber, fledgling_m2 = m2_fledglingnumber,
-  fledgling_m3 = m3_fledglingnumber, fledgling_m4 = m4_fledglingnumber
-)
-
-get_ci <- function(mod, name) {
-  ci <- as.data.frame(confint(mod))
-  ci$term  <- rownames(ci)
-  ci$model <- name
-  ci
-}
-
-ci_table <- dplyr::bind_rows(Map(get_ci, models, names(models)))
-rownames(ci_table) <- NULL
-colnames(ci_table)[1:2] <- c("lower", "upper")
-ci_table <- ci_table[, c("model", "term", "Estimate", "lower", "upper")]
-
-ci_table
-```
 
 # Graphs
 
@@ -370,11 +331,14 @@ graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = clutchsize)) +
   ) +
   scale_color_viridis_d(option = "turbo") +
   theme_minimal() +
-  theme(legend.position = "none")+ 
+  theme(legend.position = "none",  panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8))+ 
   xlab("Exploration") +
   ylab("Clutch size")
+ 
 
 graph_m3
+
+ggsave(graph_m3, filename = "figures/graph_m3.png", width = 6, height = 4, dpi = 300)
 ```
 
 ### Difference between within and between individual effects of exploration on clutch size
@@ -452,6 +416,8 @@ FigureCentring <- ggplot() +
 
 print(FigureCentring)
 
+ggsave(FigureCentring, filename = "figures/FigureCentring.png", width = 6, height = 4, dpi = 300)
+
 ```
 
 
@@ -460,7 +426,7 @@ print(FigureCentring)
 ```{r}
 library(viridis)
 
-graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = fledglingnumber)) +
+graph_m3_fledge <- ggplot(females_centered, aes(x = sqrt_nloc, y = fledglingnumber)) +
   geom_line(
     aes(group = individual_id, color = factor(individual_id)),
     alpha = 0.7, linewidth = 0.8
@@ -475,11 +441,13 @@ graph_m3 <- ggplot(females_centered, aes(x = sqrt_nloc, y = fledglingnumber)) +
   ) +
   scale_color_viridis_d(option = "turbo") +
   theme_minimal() +
-  theme(legend.position = "none")+
+  theme(legend.position = "none", panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8))+
   xlab("Exploration") +
   ylab("Fledgling number")
 
-graph_m3
+graph_m3_fledge
+
+ggsave(graph_m3_fledge, filename = "figures/graph_m3_fledge.png", width = 6, height = 4, dpi = 300)
 ```
 
 ### Difference between within and between individual effects of exploration on fledgling number
@@ -523,7 +491,7 @@ theme_mix <- theme(axis.line = element_line(colour = "black"),
                    axis.title = element_text(size = 14),
                    legend.background = element_rect(fill = "transparent"))
 
-FigureCentring <- ggplot() +
+FigureCentring_fledge <- ggplot() +
   geom_point(data = data_I, aes(x = avg_expl, y = avg_fledglingnumber_ind),
              alpha = 0.5, colour = "#142f3f", size = 3) +
   geom_ribbon(data = pred_between,
@@ -555,6 +523,38 @@ FigureCentring <- ggplot() +
   theme(legend.position = "top", legend.text = element_text(size = 13))
 
 
-print(FigureCentring)
+print(FigureCentring_fledge)
+ggsave(FigureCentring_fledge, filename = "figures/FigureCentring_fledge.png", width = 6, height = 4, dpi = 300)
 
+```
+
+# For fun: do females with larger clutch sizes and larger exploration have more fledglings? 
+```{r}
+# center 
+females_centered_clutchsize <- females_centered|>
+  group_by(individual_id) |>
+  mutate(clutchsize_c = clutchsize - mean(clutchsize, na.rm = TRUE)) |>
+  ungroup()
+
+# simple model with no interaction
+
+m5 <- glmmTMB::glmmTMB(fledglingnumber ~ clutchsize_c +  sqrt_nloc_between + sqrt_nloc_within + (1|year_breeding) + (1|individual_id), data = females_centered_clutchsize)
+confint(m5)
+summary(m5)
+
+# model with interaction
+
+m6 <- glmmTMB::glmmTMB(fledglingnumber ~  clutchsize_c * (sqrt_nloc_between + sqrt_nloc_within) +
+    (1 | year_breeding) +
+    (1 | individual_id),
+  data = females_centered_clutchsize
+)
+
+summary(m6)
+confint(m6)
+
+anova(m5, m6)
+
+# seems like between females, larger clutch size and larger exploration are associated with more fledglings 
+# within females the CI is very large and no association is detectable
 ```
