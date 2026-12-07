@@ -26,5 +26,5 @@ biometry <- as.data.frame(data$fact_biometry)
 # Check for outliers
 ```{r}
 hist(biometry$clutchsize)
-hist(biometry$recruit)
+hist(biometry$fledglingnumber)
 ```
