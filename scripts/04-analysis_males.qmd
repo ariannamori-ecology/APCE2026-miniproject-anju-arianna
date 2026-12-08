@@ -14,13 +14,24 @@ str(data$fact_biometry)
 ```{r}
 personality_M <- data$fact_personality|>
     dplyr::filter(sex ==2)|>
-    dplyr::select(-c(test_id, plot_id, sex, year, tarsus, wing, minage, maxage))
+    dplyr::select(-c(test_id, plot_id, sex,tarsus, wing, minage, maxage))
 personality_M
 
 #joining both the datasets
 data_males<- data_M|>
-    left_join(personality_M, by ="individual_id")|>
-    filter(!is.na(BSS) & !is.na(nloc))
+    left_join(personality_M, by = c("individual_id", "year"))|>
+    dplyr::filter(!is.na(sqrt_nloc) & !is.na(stzBSS))
+
+names(data_males)
+dplyr::n_distinct(data_males$year)
+
+data_males |> dplyr::count(individual_id, year) |> dplyr::filter(n > 1)
+
+table(data_males$year)
+
+hist(data_males$nloc)
+hist(data_males$sqrt_nloc)
+hist(data_males$stzBSS)
 ```
 
 # Mixed Models
@@ -53,10 +64,44 @@ var_residual <-sigma(m1)^2
 R_m1<- var_individual / (var_individual +  var_residual)
 R_m1
 
+#Visualisation 1:
+grand_mean <- mean(data_males$sqrt_nloc, na.rm = TRUE)
+
+data_males |>
+  mutate(individual_id = fct_reorder(as.factor(individual_id), sqrt_nloc, .fun = mean)) |>
+  ggplot(aes(x = individual_id, y = sqrt_nloc)) +
+  geom_hline(yintercept = grand_mean, linetype = "dashed", colour = "grey40") +
+  geom_jitter(width = 0.1, height = 0, alpha = 0.5) +
+  stat_summary(fun = mean, geom = "point", colour = "red", size = 2.5) +
+  labs(
+    x = "Individual (ordered by mean)",
+    y = "sqrt(number of locations)",
+    subtitle = paste0("Repeatability R = ", round(R_m1, 2))
+  ) +
+  theme_classic() +
+  theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
+#Visualisation 2:
+re_df <- as.data.frame(glmmTMB::ranef(m1)) |>
+  mutate(
+    lower = condval - 1.96 * condsd,
+    upper = condval + 1.96 * condsd,
+    grp   = fct_reorder(grp, condval)
+  )
+
+ggplot(re_df, aes(x = grp, y = condval)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+  geom_pointrange(aes(ymin = lower, ymax = upper), size = 0.3) +
+  labs(
+    x = "Individual (ordered by estimate)",
+    y = "Deviation from population mean"
+  ) +
+  theme_classic() +
+  theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
+
 
 ##Model 2: With year as a random effect
 m2 <- glmmTMB::glmmTMB(
-  sqrt_nloc ~ 1 + (1 | individual_id) + (1 | year),
+  sqrt_nloc ~ (1 | individual_id) + (1 | year),
   family = gaussian (link = "identity"),
   data =  data_males
 )
@@ -108,8 +153,14 @@ RYear_m3
 
 ```
 
-# Subject centering ~ERROR
+# Subject centering 
 ```{r}
+data_males |>
+  dplyr::group_by(individual_id) |>
+  dplyr::summarise(n_obs = dplyr::n(), sd_BSS = sd(stzBSS, na.rm = TRUE)) |>
+  dplyr::filter(n_obs > 1) |>
+  summary()
+
 data_males<- data_males |>
     dplyr::group_by(individual_id) |>
     dplyr::mutate(
@@ -127,23 +178,46 @@ m4 <- glmmTMB::glmmTMB(
 summary(m4)
 confint(m4)
 
+#extract new variance components
+var_components4 <- as.data.frame(glmmTMB::VarCorr(m4)$cond)
+print(var_components4)
+names(var_components4)
+#extract individual variance
+var_individual4 <-as.numeric(glmmTMB::VarCorr(m4)$cond$individual_id[1,1])
+#new year variance 
+var_year4 <- as.numeric(glmmTMB::VarCorr(m4)$cond$year[1,1])
+#new residual variance
+var_residual4 <- sigma(m4)^2
+# calculating adjusted repeatability
+RInd_m4 <- var_individual4 / (var_individual4 + var_year4 + var_residual4)
+RInd_m4
+
+RYear_m4 <- var_year4 / (var_individual4 + var_year4 + var_residual4)
+RYear_m4 # Just checking
 
 library(data.table)
 library(ggeffects)
 library(ggsci)
 
-pred_between <- as.data.table(ggpredict(m4, terms = "sqrt"))
+data_I <- data_males |>
+  dplyr::group_by(individual_id) |>
+  dplyr::summarize(
+    avg_BSS  = mean(stzBSS, na.rm = TRUE),
+    avg_nloc = mean(sqrt_nloc, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+pred_between <- as.data.table(ggpredict(m4, terms = "avg_BSS"))
 setnames(pred_between, "x", "BSS_between")
 
-pred_within <- as.data.table(ggpredict(m4, terms = "avg_BSS"))
+pred_within <- as.data.table(ggpredict(m4, terms = "BSS_cen"))
 setnames(pred_within, "x", "BSS_within")
 
-
-expl_midrange <- mean(c(min(data_I$avg_BSS), max(data_I$avg_BSS)))
+BSS_midrange <- mean(c(min(data_I$avg_BSS), max(data_I$avg_BSS)))
 pred_within$BSS_within2 <- pred_within$BSS_within + BSS_midrange
 
 linewidth_between = 0.9
-linewidth_within = 1.4
+linewidth_within = 1.2
 
 theme_mix<- theme( axis.line = element_line(colour = "black"),panel.grid.major = element_blank(),panel.grid.minor = element_blank(),
                      panel.background = element_rect(colour="transparent",fill=NA), panel.border=element_rect(fill = NA, colour="black"),
@@ -151,22 +225,80 @@ theme_mix<- theme( axis.line = element_line(colour = "black"),panel.grid.major =
                      legend.title=element_text(size=20),legend.text=element_text(size=20),legend.justification=c(1,0), legend.position="none",axis.title=element_text(size=14),
                      legend.background = element_rect(fill = "transparent"))
 
-FigureCentring <- ggplot()+
-    geom_point(data = data_males, aes(x = avg_BSS, y = sqrt_nloc), alpha = 0.5, colour="dodgerblue4", size=5) +
-### Prediction of between-individual effect
-  geom_ribbon(data = pred_between, aes(x = dens_between, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
-  geom_line(data = pred_between, aes(x = dens_between, y = predicted), lwd = linewidth_between, colour="dodgerblue4", linetype=5) +
-### Prediction of within-individual effect
-  geom_ribbon(data = pred_within, aes(x = dens_within2, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
-  geom_line(data = pred_within, aes(x = dens_within2, y = predicted), lwd = linewidth_within, colour="dodgerblue3") +
-  scale_x_continuous(limits=c(0,2.4))+ scale_y_continuous(limits=c(7,11))+
 
-    theme_mix+
-  ylab('Exploration')+
-  xlab('Breast Stripe Size')+
-  scale_linetype_manual(values = c(2, 1), guide = NULL)+
-  theme(legend.position="none")
+FigureCentring <- ggplot() +
+  geom_point(data = data_I, aes(x = avg_BSS, y = avg_nloc),
+             alpha = 0.5, colour = "gold", size = 3) +
+# Prediction of between-individual effect
+  geom_ribbon(data = pred_between, aes(x = BSS_between, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
+  geom_line(data = pred_between, aes(x = BSS_between, y = predicted),
+            lwd = linewidth_between, colour = "grey27", linetype = 5) +
+# Prediction of within-individual effect
+  geom_ribbon(data = pred_within, aes(x = BSS_within2, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
+  geom_line(data = pred_within, aes(x = BSS_within2, y = predicted),
+            lwd = linewidth_within, colour = "grey8") +
+  theme_mix +
+  ylab("Exploration (sqrt no. of locations)") +
+  xlab("Breast stripe size (standardised)")
 
-print(FigureCentring)
-                 
+print(FigureCentring)     
+
+
+
+#Visualising:
+library(data.table)
+library(ggeffects)
+
+pred_m3 <- as.data.table(ggpredict(m3, terms = "stzBSS"))
+
+FigureM3 <- ggplot() +
+  # raw data
+  geom_point(data = data_males, aes(x = stzBSS, y = sqrt_nloc),
+             alpha = 0.5, colour = "gold2", size = 3) +
+ # m3: BSS as fixed effect (sloped line + CI band)
+  geom_ribbon(data = pred_m3, aes(x = x, ymin = conf.low, ymax = conf.high), alpha = 0.2) +
+  geom_line(data = pred_m3, aes(x = x, y = predicted, linetype = "m3: with BSS"),
+            lwd = 1.3, colour = "black") +
+  scale_linetype_manual(values = c("m2: no BSS effect" = 5, "m3: with BSS" = 1)) +
+  theme_mix +
+  theme(legend.position = "bottom",
+        legend.title = element_blank(),
+        legend.text = element_text(size = 12)) +
+  ylab("Exploration (sqrt no. of locations)") +
+  xlab("Breast stripe size (standardised)")
+
+print(FigureM3)
+
+
+
+```
+
+# Model selection and comparison
+```{r}
+aic_tab <- AIC(m1, m2, m3, m4)
+aic_tab$delta_AIC <- aic_tab$AIC - min(aic_tab$AIC)
+aic_tab[order(aic_tab$AIC), ]
+
+anova(m1, m2, m3, m4)
+
+anova_tab <- as.data.frame(anova(m1, m2, m3, m4))
+
+anova_tab$Model <- rownames(anova_tab)
+anova_tab$Description <- c("Individual random effect",
+                           "+ Year random effect",
+                           "+ BSS (single slope)",
+                           "+ BSS split into within and between effects")
+anova_tab$delta_AIC <- anova_tab$AIC - min(anova_tab$AIC)
+
+anova_tab <- anova_tab |>
+  dplyr::select(Model, Description, Df, AIC, delta_AIC, BIC, logLik,
+                Chisq, `Chi Df`, `Pr(>Chisq)`) |>
+  dplyr::mutate(
+    dplyr::across(c(AIC, delta_AIC, BIC, logLik, Chisq), ~ round(.x, 2)),
+    `Pr(>Chisq)` = signif(`Pr(>Chisq)`, 2)
+  )
+
+anova_tab
+
+write.csv(anova_tab, "model_comparison.csv", row.names = FALSE, na = "")
 ```
