@@ -164,7 +164,6 @@ females_centered <- females_new |>
 # model
 m4_clutchsize <- glmmTMB::glmmTMB(
   clutchsize ~ sqrt_nloc_between + sqrt_nloc_within +
-    (1 | year_breeding) +
     (1 | individual_id),
   data = females_centered
 )
@@ -179,15 +178,11 @@ print(var_components)
 names(var_components)
 
 var_individual <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$individual_id[1, 1])
-
-var_year       <- as.numeric(glmmTMB::VarCorr(m4_clutchsize)$cond$year_breeding[1, 1])
 var_residual <- sigma(m4_clutchsize)^2
 
-R_m4_ind_clutchsize <- var_individual / (var_individual + var_year + var_residual)
+R_m4_ind_clutchsize <- var_individual / (var_individual + var_residual)
 R_m4_ind_clutchsize
 
-R_m4_y_clutchsize <- var_year / (var_individual + var_year + var_residual)
-R_m4_y_clutchsize
 ```
 
 # Analysis for fledgling number
@@ -250,6 +245,7 @@ m3_fledglingnumber <- glmmTMB::glmmTMB(fledglingnumber ~ sqrt_nloc + (1|year_bre
 summary(m3_fledglingnumber)
 confint(m3_fledglingnumber)
 
+
 # repeatability
 var_components <- as.data.frame(glmmTMB::VarCorr(m3_fledglingnumber)$cond)
 print(var_components)
@@ -283,7 +279,6 @@ R_m3_y_fledglingnumber
 # model
 m4_fledglingnumber <- glmmTMB::glmmTMB(
   fledglingnumber ~ sqrt_nloc_between + sqrt_nloc_within +
-    (1 | year_breeding) +
     (1 | individual_id),
   data = females_centered
 )
@@ -300,15 +295,10 @@ names(var_components)
 
 var_individual <- as.numeric(glmmTMB::VarCorr(m4_fledglingnumber)$cond$individual_id[1, 1])
 
-var_year       <- as.numeric(glmmTMB::VarCorr(m4_fledglingnumber)$cond$year_breeding[1, 1])
-
 var_residual <- sigma(m4_fledglingnumber)^2
 
-R_m4_fledglingnumber <- var_individual / (var_individual + var_year + var_residual)
+R_m4_fledglingnumber <- var_individual / (var_individual + var_residual)
 R_m4_fledglingnumber
-
-R_m4_y_fledglingnumber <- var_year / (var_individual + var_year + var_residual)
-R_m4_y_fledglingnumber
 ```
 
 
