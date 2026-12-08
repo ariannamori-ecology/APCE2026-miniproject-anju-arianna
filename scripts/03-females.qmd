@@ -555,6 +555,4 @@ summary(m7)
 confint(m7)
 
 anova(m5, m6)
-# seems like between females, larger clutch size and larger exploration are associated with more fledglings 
-# within females the CI is very large and no association is detectable
 ```
