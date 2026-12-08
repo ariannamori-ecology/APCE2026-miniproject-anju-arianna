@@ -44,7 +44,7 @@ females_new <- females_new |>
 # Repeatability analysis of exploraion
 ```{r}
 # model
-m0_exploration <- glmmTMB::glmmTMB(sqrt_nloc ~ (1|individual_id), data = females_new)
+m0_exploration <- glmmTMB::glmmTMB(sqrt_nloc ~ (1|individual_id) + (1|year_test), data = f_personality)
 summary(m0_exploration)
 
 # repeatability
@@ -53,13 +53,14 @@ print(var_components)
 names(var_components)
 
 var_individual <- as.numeric(glmmTMB::VarCorr(m0_exploration)$cond$individual_id[1, 1])
-
+var_year       <- as.numeric(glmmTMB::VarCorr(m0_exploration)$cond$year_test[1, 1])
 var_residual <- sigma(m0_exploration)^2
 
-R_m0_exploration <- var_individual / (var_individual + var_residual)
-R_m0_exploration
+R_m0_ind_exploration <- var_individual / (var_individual + var_year + var_residual)
+R_m0_year_exploration <- var_year / (var_individual + var_year + var_residual)
 
-# REPEATABILITY 1= 0.61
+R_m0_ind_exploration
+R_m0_year_exploration
 ```
 
 
