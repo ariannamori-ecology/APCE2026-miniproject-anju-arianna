@@ -1,0 +1,5 @@
+"Model","Description","Df","AIC","delta_AIC","BIC","logLik","Chisq","Chi Df","Pr(>Chisq)"
+"m1","Individual random effect",3,405.87,14.25,414.41,-199.94,,,
+"m2","+ Year random effect",4,407.27,15.64,418.65,-199.63,0.6,1,0.44
+"m3","+ BSS (single slope)",5,409.22,17.59,423.44,-199.61,0.05,1,0.82
+"m4","+ BSS split into within and between effects",6,391.63,0,408.69,-189.81,19.59,1,9.6e-06
