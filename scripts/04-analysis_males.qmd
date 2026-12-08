@@ -170,7 +170,7 @@ data_males<- data_males |>
     dplyr::ungroup()
 
 m4 <- glmmTMB::glmmTMB(
-    sqrt_nloc ~ BSS_cen + avg_BSS + (1 | individual_id) + (1|year),
+    sqrt_nloc ~ BSS_cen + avg_BSS + (1 | individual_id),
   family = gaussian (link = "identity"),
   data =  data_males
 )
